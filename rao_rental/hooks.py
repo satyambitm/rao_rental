@@ -301,6 +301,10 @@ doc_events = {
 		"on_submit": "rao_rental.rental.billing.on_invoice_change",
 		"on_cancel": "rao_rental.rental.billing.on_invoice_change",
 	},
+	"Journal Entry": {
+		"on_submit": "rao_rental.rental.deposit.on_journal_entry_change",
+		"on_cancel": "rao_rental.rental.deposit.on_journal_entry_change",
+	},
 }
 
 scheduler_events = {

@@ -36,6 +36,12 @@ def validate_issue(doc, order):
 	if getdate(doc.posting_date) < getdate(order.start_date):
 		frappe.throw(_("The rental starts on {0}; stock cannot go out before that.").format(order.start_date))
 
+	if not order.account_customer:
+		from rao_rental.rental.deposit import deposit_held
+
+		if deposit_held(order.name) < order.deposit_amount:
+			frappe.throw(_("Collect the deposit for {0} before the stock goes out.").format(order.name))
+
 	lines = {line.name: line for line in order.items}
 	already = ledger.issued(ledger.movements(order.name, exclude_stock_entry=doc.name))
 	this_entry: dict = {}

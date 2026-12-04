@@ -59,14 +59,20 @@ class RentalOrder(Document):
 		if self.docstatus != 1:
 			return
 		from rao_rental.rental import billing
+		from rao_rental.rental.deposit import deposit_held
 
 		moves = ledger.movements(self.name)
+		held = deposit_held(self.name)
 		if not any(m.movement == "Issue" for m in moves):
-			status = "Booked"
+			# A no-show whose deposit was paid back is done, and must stop holding the stock.
+			refunded = not held and frappe.db.exists(
+				"Journal Entry", {"rental_order": self.name, "docstatus": 1}
+			)
+			status = "Closed" if refunded else "Booked"
 		elif ledger.has_anything_out(moves):
 			status = "Partly Returned" if any(m.movement != "Issue" for m in moves) else "Out"
-		elif abs(billing.unbilled(self)) >= billing.MIN_AMOUNT:
-			status = "Returned"
+		elif abs(billing.unbilled(self)) >= billing.MIN_AMOUNT or held:
+			status = "Returned"  # back, but not fully billed or the deposit not settled
 		else:
 			status = "Closed"
 
@@ -74,6 +80,7 @@ class RentalOrder(Document):
 		self.db_set(
 			{
 				"status": status,
+				"deposit_held": held,
 				"billed_amount": sum(rent.values()) + sum(charges.values()),
 				"billed_upto": frappe.db.sql(
 					"select max(rental_billed_upto) from `tabSales Invoice` where rental_order = %s and docstatus = 1",
