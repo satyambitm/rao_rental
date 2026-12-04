@@ -111,9 +111,10 @@ damage invoice is, and it carries tax through the normal tax template.
 A submitted order books a *quantity of a model* over `[start, end)`; the serial is picked at issue
 (like a hotel books a room type). At submit and at extension, for every stock item (sets expanded to
 pieces), peak overlapping bookings + this order must fit the fleet (Yard + On Rent). An order still out
-past its end date is treated as ending no earlier than today. Two staff submitting at the same moment:
-lock the Item rows (`SELECT … FOR UPDATE`, sorted) and read bookings with a locking read, so the second
-waits for the first and then sees it.
+past its due date holds its stock with no end date until it is returned or extended (changed during the
+build, see part 2). Two staff submitting at the same moment: lock the Item rows (`SELECT … FOR UPDATE`,
+sorted) and read bookings with a locking read, so the second waits for the first and then sees it. The
+check runs in `before_submit`, before Frappe writes `docstatus = 1`.
 
 ### Reuse
 
@@ -152,4 +153,74 @@ and reminders. The rule: build what makes the stock and the money right; leave w
 
 ## Part 2: after the build
 
-(Written at the end.)
+### What changed from the first design
+
+- **Overdue rentals.** The first design said an overdue rental "ends no earlier than today". The test for
+  it failed: a booking starting *tomorrow* went through, because the overdue generator's hold ran out at
+  midnight. Nobody knows when an overdue tool comes back, so it now blocks its stock with no end date
+  until it is returned or extended.
+- **Where the availability check runs.** It moved from `on_submit` to `before_submit`. Frappe writes
+  `docstatus = 1` before `on_submit`, so a refused booking briefly existed as submitted. In a web request
+  that rolls back, but in tests and scripts it counted as a booking.
+- **A lock per rental, not only per item.** Issue, return, billing, deposit and settlement now lock the
+  Rental Order row first. Two staff billing the same order at once could otherwise both pass the
+  "no open draft" check and bill the same days twice. The idea came from reviewing my own code, not from a test.
+- **Backdated returns.** A return dated before an existing return used to be checked only against what was
+  out on its date, so it could count the same planks twice. It now must fit both what was out on its date
+  and what is out now.
+- **Set pieces are frozen on the order line.** The design froze rates at submit; it should have frozen the
+  set's pieces as well. Otherwise, editing the Product Bundle mid-rental would change how much of a set
+  counts as out, and so the rent.
+- **A refunded no-show is Closed.** The lifecycle had no exit for a customer who paid a deposit and never
+  came. Its order cannot be cancelled (the deposit Journal Entries link to it), so settling a deposit
+  with nothing issued now closes it and frees the stock.
+- **On Rent is guarded.** The reconciliation report would *detect* a plain Stock Entry into or out of
+  On Rent. Now such an entry is refused instead.
+
+### Where the app can still put wrong numbers in the books
+
+- **Lost, then found.** A piece written off as lost that later turns up has no path back. It sits in the
+  yard while the books say it is gone, which is the one way the yard and books can still disagree here.
+  The fix is a Material Receipt at its old value plus a credit note for the loss charge; I cut it as rare.
+- **Other ERPNext documents.** Stock Reconciliation, or a Delivery Note from On Rent, can still change
+  that warehouse. The reconciliation report shows the difference, but only Stock Entry is blocked.
+- **Damage and loss charges are typed by staff.** Nothing checks them against the piece's value.
+- **Tax.** Rent invoices take whatever tax template the company defaults to; the app sets no GST rules.
+- **Depreciation.** The fleet stays on the books at purchase value. Damaged stock in Repair is at full
+  value until someone writes it down.
+- **A credit note lands on the bill date it corrects.** If that period is closed, ERPNext refuses it and
+  someone has to post it in the open period by hand.
+- **Missing pieces never resolved** keep earning a fraction of a set's rent and keep blocking the fleet.
+  This is deliberate, but it is only right if someone eventually marks them returned or lost.
+- **Hand-edited invoices.** If someone changes the amount on a drafted invoice before submitting, the next
+  bill corrects it (cumulative billing). But a deposit can be settled against the wrong total before that
+  correction happens, unless "Bill" is run again first. `settle_deposit` does refuse while anything is unbilled.
+
+### What surprised me
+
+- ERPNext v16 no longer completes the setup wizard for other apps' tests (there is no ERPNext
+  `before_tests` any more), and `before_tests` hooks only run for the app being tested. On a fresh site,
+  `bench run-tests --app rao_rental` would find no company at all. The app's own `before_tests` runs the
+  wizard (`rao_rental/setup.py`).
+- Serial numbers ship **switched off** in v16 Stock Settings. Creating a serialized item fails until
+  `enable_serial_and_batch_no_for_item` is set.
+- `Item Price.valid_from` defaults to today, so a price created today is invisible to a rental that
+  started last week.
+- Frappe enforces the type hints of `@frappe.whitelist()` functions even on calls from Python. The monthly
+  job passed a `date` to a parameter hinted `str` and failed, quietly, inside its try/except. Only the
+  error log showed why.
+- The browser form checks UOM fields that the server would have filled in, so a Stock Entry built by
+  `make_issue` saved fine in tests and failed in the desk. Clicking through the flow found it; the tests could not.
+
+### Where an AI tool was wrong about Frappe
+
+The AI wrote `frappe.db.get_value("Sales Invoice", filters, "max(rental_billed_upto)")`, a pattern that is
+all over older Frappe code and forum answers. v16 refuses it: *"SQL functions are not allowed as strings
+in SELECT"*. Its next guess, `{"MAX": "rental_billed_upto"}`, came from the error message itself, but
+`get_value` does not accept that form either (*"Fields must be a string, list, tuple, pypika Field, or
+pypika Function"*). The billing tests caught both. Reading the error and the call site showed that the
+simplest correct thing was one plain parameterised SQL query, which is what `refresh_state` uses now.
+
+The AI also assumed ERPNext would set up a company before our tests, as older versions did. Reading
+`frappe/testing/environment.py` (hooks run per app) and `erpnext/hooks.py` (no `before_tests`) showed
+it does not.
