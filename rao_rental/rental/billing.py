@@ -44,7 +44,7 @@ def charges_raised(order_name) -> dict[str, float]:
 	return dict(
 		frappe.get_all(
 			"Rental Return",
-			filters={"rental_order": order_name, "docstatus": 1, "total_charges": [">", 0]},
+			filters={"rental_order": order_name, "docstatus": 1, "total_charges": ["!=", 0]},
 			fields=["name", "total_charges"],
 			as_list=True,
 		)

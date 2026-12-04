@@ -19,7 +19,9 @@ def validate(doc, method=None):
 		return
 	ledger.lock_order(doc.rental_order)
 	order = frappe.get_doc("Rental Order", doc.rental_order)
-	if order.docstatus != 1 or order.status in ("Closed", "Cancelled"):
+	# A closed rental can still have a written-off piece turn up.
+	closed = order.status == "Closed" and doc.rental_movement != "Found"
+	if order.docstatus != 1 or closed:
 		frappe.throw(_("Rental Order {0} is not open.").format(order.name))
 	if doc.company != order.company:
 		frappe.throw(_("Stock Entry and Rental Order are in different companies."))

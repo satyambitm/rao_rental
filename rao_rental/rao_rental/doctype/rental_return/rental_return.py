@@ -3,7 +3,8 @@
 
 """The counter check-in. Staff count every piece against what went out: back good, back damaged,
 or lost. Whatever they do not count stays out on the order as missing, visible on the day it
-comes back instead of weeks later."""
+comes back instead of weeks later. A piece written off as lost that turns up later is counted
+here too, as found."""
 
 from collections import defaultdict
 
@@ -37,7 +38,10 @@ class RentalReturn(Document):
 			key: serials & serials_now.get(key, set())
 			for key, serials in ledger.outstanding_serials(moves).items()
 		}
+		lost_open = ledger.lost_open(all_moves)
+		lost_serials = ledger.lost_serials(all_moves)
 		counted: dict = defaultdict(float)
+		found: dict = defaultdict(float)
 
 		self.total_charges = 0
 		for row in self.items:
@@ -45,6 +49,18 @@ class RentalReturn(Document):
 				frappe.throw(_("Row {0} is not a line of {1}.").format(row.idx, order.name))
 			key = (row.rental_order_item, row.item_code)
 			this_row = (row.qty_returned or 0) + (row.qty_damaged or 0) + (row.qty_lost or 0)
+			if (row.charge or 0) < 0 and not row.qty_found:
+				frappe.throw(
+					_("Row {0}: a negative charge only refunds a loss charge for a found piece.").format(
+						row.idx
+					)
+				)
+			if row.qty_found:
+				if this_row:
+					frappe.throw(_("Row {0}: count found pieces on a row of their own.").format(row.idx))
+				self.validate_found(row, key, lost_open, lost_serials, found)
+				self.total_charges += row.charge or 0
+				continue
 			if frappe.get_cached_value("Item", row.item_code, "has_serial_no"):
 				if not row.serial_no or row.serial_no not in serials_out.get(key, set()):
 					frappe.throw(
@@ -63,8 +79,33 @@ class RentalReturn(Document):
 			row.qty_missing = row.qty_out - this_row
 			self.total_charges += row.charge or 0
 
-		if not any(counted.values()) and not self.total_charges:
-			frappe.throw(_("Nothing was counted back, damaged, lost or charged."))
+		if not any(counted.values()) and not any(found.values()) and not self.total_charges:
+			frappe.throw(_("Nothing was counted back, damaged, lost, found or charged."))
+
+	def validate_found(self, row, key, lost_open, lost_serials, found):
+		if frappe.get_cached_value("Item", row.item_code, "has_serial_no"):
+			if not row.serial_no or row.serial_no not in lost_serials.get(key, set()):
+				frappe.throw(
+					_("Row {0}: serial {1} was not lost on this order.").format(row.idx, row.serial_no)
+				)
+			if row.qty_found > 1:
+				frappe.throw(_("Row {0}: one serial number is one unit.").format(row.idx))
+		row.qty_out = row.qty_missing = 0
+		row.qty_lost_before = lost_open.get(key, 0) - found[key]
+		found[key] += row.qty_found
+		if found[key] > lost_open.get(key, 0) + ledger.EPSILON:
+			frappe.throw(
+				_("Row {0}: only {1} {2} are written off as lost on this order.").format(
+					row.idx, lost_open.get(key, 0), row.item_code
+				)
+			)
+
+	def before_cancel(self):
+		# A later return may have found pieces this one wrote off. Undoing the write-off first would
+		# put them back on rent while they also sit in the yard.
+		without_this = ledger.lost_open(ledger.movements(self.rental_order, exclude_rental_return=self.name))
+		if any(qty < -ledger.EPSILON for qty in without_this.values()):
+			frappe.throw(_("A later Rental Return found pieces this one wrote off. Cancel that one first."))
 
 	def on_submit(self):
 		self.make_stock_entries()
@@ -80,15 +121,19 @@ class RentalReturn(Document):
 
 	def make_stock_entries(self):
 		"""Back good -> Yard, back damaged -> Repair (one Material Transfer); lost -> written off to
-		Rental Fleet Loss (a Material Issue). ERPNext posts the stock and the GL."""
+		Rental Fleet Loss (a Material Issue); found -> back into the Yard at the value it was written
+		off at, against Rental Fleet Loss (a Material Receipt), which exactly reverses the write-off.
+		ERPNext posts the stock and the GL."""
 		settings = get_settings()
 		back = self.new_entry("Material Transfer", "Return")
 		lost = self.new_entry("Material Issue", "Lost")
+		found = self.new_entry("Material Receipt", "Found")
 		for row in self.items:
-			for entry, qty, target in (
-				(back, row.qty_returned, settings.yard_warehouse),
-				(back, row.qty_damaged, settings.repair_warehouse),
-				(lost, row.qty_lost, None),
+			for entry, qty, source, target in (
+				(back, row.qty_returned, settings.on_rent_warehouse, settings.yard_warehouse),
+				(back, row.qty_damaged, settings.on_rent_warehouse, settings.repair_warehouse),
+				(lost, row.qty_lost, settings.on_rent_warehouse, None),
+				(found, row.qty_found, None, settings.yard_warehouse),
 			):
 				if not qty:
 					continue
@@ -97,18 +142,32 @@ class RentalReturn(Document):
 					{
 						"item_code": row.item_code,
 						"qty": qty,
-						"s_warehouse": settings.on_rent_warehouse,
+						"s_warehouse": source,
 						"t_warehouse": target,
 						"rental_order_item": row.rental_order_item,
 						"serial_no": row.serial_no,
 						"use_serial_batch_fields": 1 if row.serial_no else 0,
-						"expense_account": settings.fleet_loss_account if entry is lost else None,
+						"expense_account": settings.fleet_loss_account if entry is not back else None,
+						"basic_rate": self.written_off_rate(row.item_code) if entry is found else None,
 					},
 				)
-		for entry in (back, lost):
+		for entry in (back, lost, found):
 			if entry.items:
 				entry.insert()
 				entry.submit()
+
+	def written_off_rate(self, item_code):
+		"""The value per unit this order's Lost entries took off the books for `item_code`."""
+		return frappe.db.sql(
+			"""
+			select sum(sle.stock_value_difference) / sum(sle.actual_qty)
+			from `tabStock Ledger Entry` sle
+			join `tabStock Entry` se on se.name = sle.voucher_no and sle.voucher_type = 'Stock Entry'
+			where se.rental_order = %s and se.rental_movement = 'Lost' and se.docstatus = 1
+				and sle.item_code = %s and sle.is_cancelled = 0
+			""",
+			(self.rental_order, item_code),
+		)[0][0]
 
 	def new_entry(self, entry_type, movement):
 		entry = frappe.new_doc("Stock Entry")
@@ -124,8 +183,9 @@ class RentalReturn(Document):
 
 @frappe.whitelist()
 def make_return(rental_order: str, posting_date: str | None = None):
-	"""A draft Rental Return listing everything still out: one row per serial number, one row per
-	bulk piece. Every count starts at 0 on purpose: staff count what is on the counter."""
+	"""A draft Rental Return listing everything still out, and below it anything written off as lost
+	that could turn up: one row per serial number, one row per bulk piece. Every count starts at 0 on
+	purpose: staff count what is on the counter."""
 	order = frappe.get_doc("Rental Order", rental_order)
 	order.check_permission("read")
 	moves = ledger.movements(order.name)
@@ -147,6 +207,21 @@ def make_return(rental_order: str, posting_date: str | None = None):
 				)
 		else:
 			doc.append("items", {"rental_order_item": line, "item_code": item_code, "qty_out": qty})
+
+	lost = ledger.lost_serials(moves)
+	for (line, item_code), qty in sorted(ledger.lost_open(moves).items()):
+		if qty <= ledger.EPSILON:
+			continue
+		for serial in sorted(lost.get((line, item_code), set())) or [None]:
+			doc.append(
+				"items",
+				{
+					"rental_order_item": line,
+					"item_code": item_code,
+					"serial_no": serial,
+					"qty_lost_before": 1 if serial else qty,
+				},
+			)
 	if not doc.items:
-		frappe.throw(_("Nothing is out on {0}.").format(order.name))
+		frappe.throw(_("Nothing is out or lost on {0}.").format(order.name))
 	return doc

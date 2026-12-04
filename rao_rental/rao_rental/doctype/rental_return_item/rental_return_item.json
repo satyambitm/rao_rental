@@ -13,6 +13,8 @@
   "qty_damaged",
   "qty_lost",
   "qty_missing",
+  "qty_lost_before",
+  "qty_found",
   "charge",
   "remarks"
  ],
@@ -74,11 +76,25 @@
    "read_only": 1
   },
   {
+   "description": "Written off as lost on an earlier return and not found since.",
+   "fieldname": "qty_lost_before",
+   "fieldtype": "Float",
+   "label": "Lost Earlier",
+   "read_only": 1
+  },
+  {
+   "description": "Lost earlier, now brought back: goes back into the Yard and the write-off is reversed.",
+   "fieldname": "qty_found",
+   "fieldtype": "Float",
+   "label": "Found (Was Lost)",
+   "non_negative": 1
+  },
+  {
+   "description": "Negative to refund a loss charge for a piece that was found.",
    "fieldname": "charge",
    "fieldtype": "Currency",
    "in_list_view": 1,
-   "label": "Damage / Loss Charge",
-   "non_negative": 1
+   "label": "Damage / Loss Charge"
   },
   {
    "fieldname": "remarks",

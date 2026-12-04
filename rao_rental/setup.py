@@ -28,7 +28,7 @@ CUSTOM_FIELDS = {
 			"fieldname": "rental_movement",
 			"fieldtype": "Select",
 			"label": "Rental Movement",
-			"options": "\nIssue\nReturn\nLost",
+			"options": "\nIssue\nReturn\nLost\nFound",
 			"insert_after": "rental_order",
 			"depends_on": "rental_order",
 		},

@@ -187,16 +187,18 @@ def stock_account():
 
 
 def return_items(order, posting_date, counts=None, all_back=False):
-	"""Submit a Rental Return. `counts` maps item code (or serial) to dict(returned/damaged/lost/charge).
+	"""Submit a Rental Return. `counts` maps item code (or serial) to dict(returned/damaged/lost/found/charge).
 	all_back=True counts everything back in good shape."""
 	from rao_rental.rao_rental.doctype.rental_return.rental_return import make_return
 
 	doc = make_return(order.name, posting_date)
 	for row in doc.items:
-		if all_back:
-			row.qty_returned = row.qty_out
 		count = (counts or {}).get(row.serial_no or row.item_code, {})
-		row.qty_returned = count.get("returned", row.qty_returned)
+		if row.qty_lost_before:  # a piece written off earlier: it can only be found
+			row.qty_found = count.get("found", 0)
+			row.charge = count.get("charge", 0) if row.qty_found else 0
+			continue
+		row.qty_returned = count.get("returned", row.qty_out if all_back else 0)
 		row.qty_damaged = count.get("damaged", 0)
 		row.qty_lost = count.get("lost", 0)
 		row.charge = count.get("charge", 0)
