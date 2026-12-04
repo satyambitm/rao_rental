@@ -1,0 +1,100 @@
+{
+ "actions": [],
+ "creation": "2026-12-04 12:00:00.000000",
+ "doctype": "DocType",
+ "editable_grid": 1,
+ "engine": "InnoDB",
+ "field_order": [
+  "rental_order_item",
+  "item_code",
+  "serial_no",
+  "qty_out",
+  "qty_returned",
+  "qty_damaged",
+  "qty_lost",
+  "qty_missing",
+  "charge",
+  "remarks"
+ ],
+ "fields": [
+  {
+   "fieldname": "rental_order_item",
+   "fieldtype": "Data",
+   "label": "Order Line",
+   "read_only": 1
+  },
+  {
+   "fieldname": "item_code",
+   "fieldtype": "Link",
+   "in_list_view": 1,
+   "label": "Item",
+   "options": "Item",
+   "reqd": 1
+  },
+  {
+   "fieldname": "serial_no",
+   "fieldtype": "Link",
+   "in_list_view": 1,
+   "label": "Serial No",
+   "options": "Serial No"
+  },
+  {
+   "fieldname": "qty_out",
+   "fieldtype": "Float",
+   "in_list_view": 1,
+   "label": "Expected",
+   "read_only": 1
+  },
+  {
+   "fieldname": "qty_returned",
+   "fieldtype": "Float",
+   "in_list_view": 1,
+   "label": "Back Good",
+   "non_negative": 1
+  },
+  {
+   "fieldname": "qty_damaged",
+   "fieldtype": "Float",
+   "in_list_view": 1,
+   "label": "Back Damaged",
+   "non_negative": 1
+  },
+  {
+   "fieldname": "qty_lost",
+   "fieldtype": "Float",
+   "in_list_view": 1,
+   "label": "Lost",
+   "non_negative": 1
+  },
+  {
+   "fieldname": "qty_missing",
+   "fieldtype": "Float",
+   "in_list_view": 1,
+   "label": "Still Missing",
+   "read_only": 1
+  },
+  {
+   "fieldname": "charge",
+   "fieldtype": "Currency",
+   "in_list_view": 1,
+   "label": "Damage / Loss Charge",
+   "non_negative": 1
+  },
+  {
+   "fieldname": "remarks",
+   "fieldtype": "Data",
+   "label": "Remarks"
+  }
+ ],
+ "istable": 1,
+ "links": [],
+ "modified": "2026-12-04 12:00:00.000000",
+ "modified_by": "Administrator",
+ "module": "Rao Rental",
+ "name": "Rental Return Item",
+ "owner": "Administrator",
+ "permissions": [],
+ "sort_field": "creation",
+ "sort_order": "DESC",
+ "states": []
+}

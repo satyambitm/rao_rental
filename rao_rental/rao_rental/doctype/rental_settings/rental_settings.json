@@ -1,0 +1,137 @@
+{
+ "actions": [],
+ "creation": "2026-12-04 12:00:00.000000",
+ "doctype": "DocType",
+ "engine": "InnoDB",
+ "field_order": [
+  "company",
+  "yard_warehouse",
+  "on_rent_warehouse",
+  "repair_warehouse",
+  "column_break_acc",
+  "deposit_account",
+  "fleet_loss_account",
+  "rent_item",
+  "charge_item",
+  "daily_price_list",
+  "weekly_price_list"
+ ],
+ "fields": [
+  {
+   "fieldname": "company",
+   "fieldtype": "Link",
+   "label": "Company",
+   "options": "Company",
+   "reqd": 1
+  },
+  {
+   "description": "Where rentable stock sits when it is available.",
+   "fieldname": "yard_warehouse",
+   "fieldtype": "Link",
+   "label": "Yard Warehouse",
+   "options": "Warehouse",
+   "reqd": 1
+  },
+  {
+   "description": "Stock that is out with a customer. Still Rao's stock.",
+   "fieldname": "on_rent_warehouse",
+   "fieldtype": "Link",
+   "label": "On Rent Warehouse",
+   "options": "Warehouse",
+   "reqd": 1
+  },
+  {
+   "description": "Where damaged pieces go when they come back.",
+   "fieldname": "repair_warehouse",
+   "fieldtype": "Link",
+   "label": "Repair Warehouse",
+   "options": "Warehouse",
+   "reqd": 1
+  },
+  {
+   "fieldname": "column_break_acc",
+   "fieldtype": "Column Break"
+  },
+  {
+   "description": "A liability: deposits Rao holds and must give back.",
+   "fieldname": "deposit_account",
+   "fieldtype": "Link",
+   "label": "Customer Security Deposits Account",
+   "options": "Account",
+   "reqd": 1
+  },
+  {
+   "description": "Expense for pieces written off as lost.",
+   "fieldname": "fleet_loss_account",
+   "fieldtype": "Link",
+   "label": "Rental Fleet Loss Account",
+   "options": "Account",
+   "reqd": 1
+  },
+  {
+   "fieldname": "rent_item",
+   "fieldtype": "Link",
+   "label": "Rent Service Item",
+   "options": "Item",
+   "reqd": 1
+  },
+  {
+   "fieldname": "charge_item",
+   "fieldtype": "Link",
+   "label": "Damage / Loss Service Item",
+   "options": "Item",
+   "reqd": 1
+  },
+  {
+   "fieldname": "daily_price_list",
+   "fieldtype": "Link",
+   "label": "Daily Rate Price List",
+   "options": "Price List",
+   "reqd": 1
+  },
+  {
+   "fieldname": "weekly_price_list",
+   "fieldtype": "Link",
+   "label": "Weekly Rate Price List",
+   "options": "Price List",
+   "reqd": 1
+  }
+ ],
+ "issingle": 1,
+ "links": [],
+ "modified": "2026-12-04 12:00:00.000000",
+ "modified_by": "Administrator",
+ "module": "Rao Rental",
+ "name": "Rental Settings",
+ "owner": "Administrator",
+ "permissions": [
+  {
+   "create": 1,
+   "delete": 1,
+   "email": 1,
+   "export": 1,
+   "print": 1,
+   "read": 1,
+   "report": 1,
+   "role": "System Manager",
+   "share": 1,
+   "write": 1
+  },
+  {
+   "read": 1,
+   "role": "Stock User"
+  },
+  {
+   "read": 1,
+   "role": "Sales User"
+  },
+  {
+   "read": 1,
+   "role": "Accounts User"
+  }
+ ],
+ "sort_field": "creation",
+ "sort_order": "DESC",
+ "states": [],
+ "track_changes": 1
+}

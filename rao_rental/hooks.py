@@ -279,3 +279,12 @@ app_license = "mit"
 # List of apps whose translatable strings should be excluded from this app's translations.
 # ignore_translatable_strings_from = []
 
+
+# Rao Rental
+# ----------
+
+after_install = "rao_rental.setup.after_install"
+after_migrate = "rao_rental.setup.after_migrate"
+before_tests = "rao_rental.setup.before_tests"
+
+required_apps = ["erpnext"]
