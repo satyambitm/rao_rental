@@ -58,14 +58,29 @@ class RentalOrder(Document):
 		"""Recompute everything derived on the order from the submitted documents that link to it."""
 		if self.docstatus != 1:
 			return
+		from rao_rental.rental import billing
+
 		moves = ledger.movements(self.name)
 		if not any(m.movement == "Issue" for m in moves):
 			status = "Booked"
 		elif ledger.has_anything_out(moves):
 			status = "Partly Returned" if any(m.movement != "Issue" for m in moves) else "Out"
-		else:
+		elif abs(billing.unbilled(self)) >= billing.MIN_AMOUNT:
 			status = "Returned"
-		self.db_set("status", status)
+		else:
+			status = "Closed"
+
+		rent, charges = billing.billed(self.name)
+		self.db_set(
+			{
+				"status": status,
+				"billed_amount": sum(rent.values()) + sum(charges.values()),
+				"billed_upto": frappe.db.sql(
+					"select max(rental_billed_upto) from `tabSales Invoice` where rental_order = %s and docstatus = 1",
+					self.name,
+				)[0][0],
+			}
+		)
 
 
 @frappe.whitelist()

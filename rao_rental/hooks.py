@@ -296,4 +296,13 @@ doc_events = {
 		"on_submit": "rao_rental.rental.stock_entry.on_change",
 		"on_cancel": "rao_rental.rental.stock_entry.on_change",
 	},
+	"Sales Invoice": {
+		"validate": "rao_rental.rental.billing.validate_invoice",
+		"on_submit": "rao_rental.rental.billing.on_invoice_change",
+		"on_cancel": "rao_rental.rental.billing.on_invoice_change",
+	},
+}
+
+scheduler_events = {
+	"monthly": ["rao_rental.rental.billing.bill_monthly"],
 }

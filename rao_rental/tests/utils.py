@@ -207,3 +207,14 @@ def return_items(order, posting_date, counts=None, all_back=False):
 
 def status(order):
 	return frappe.db.get_value("Rental Order", order.name, "status")
+
+
+def bill(order, upto, submit=True):
+	"""Make (and submit) the invoices for `order` up to `upto`; returns the Sales Invoice docs."""
+	from rao_rental.rental.billing import make_invoice
+
+	invoices = [frappe.get_doc("Sales Invoice", name) for name in make_invoice(order.name, upto)]
+	if submit:
+		for invoice in invoices:
+			invoice.submit()
+	return invoices
