@@ -9,8 +9,9 @@ from frappe.model.document import Document
 from frappe.utils import getdate
 
 from rao_rental.rao_rental.doctype.rental_settings.rental_settings import get_settings
+from rao_rental.rental import ledger
 from rao_rental.rental.availability import check_availability
-from rao_rental.rental.items import check_rentable, get_pieces, get_rate
+from rao_rental.rental.items import check_rentable, get_pieces, get_rate, row_pieces
 
 
 class RentalOrder(Document):
@@ -46,9 +47,77 @@ class RentalOrder(Document):
 
 	def on_submit(self):
 		check_availability(self)
-		self.db_set("status", "Booked")
+		self.refresh_state()
 
 	def on_cancel(self):
 		# Frappe refuses this cancel while any submitted Stock Entry, Invoice, Journal Entry,
 		# Return or Extension still links to the order, so there is nothing to undo here.
 		self.db_set("status", "Cancelled")
+
+	def refresh_state(self):
+		"""Recompute everything derived on the order from the submitted documents that link to it."""
+		if self.docstatus != 1:
+			return
+		moves = ledger.movements(self.name)
+		if not any(m.movement == "Issue" for m in moves):
+			status = "Booked"
+		elif ledger.has_anything_out(moves):
+			status = "Partly Returned" if any(m.movement != "Issue" for m in moves) else "Out"
+		else:
+			status = "Returned"
+		self.db_set("status", status)
+
+
+@frappe.whitelist()
+def make_issue(rental_order: str, posting_date: str | None = None):
+	"""A draft Stock Entry sending everything booked and not yet out from the Yard to On Rent.
+
+	Serial numbers are pre-filled with units that are in the yard; staff change them to the units
+	they actually hand over. ERPNext refuses a serial that is not in the yard.
+	"""
+	order = frappe.get_doc("Rental Order", rental_order)
+	order.check_permission("read")
+	settings = get_settings()
+	already = ledger.issued(ledger.movements(order.name))
+
+	entry = frappe.new_doc("Stock Entry")
+	entry.stock_entry_type = "Material Transfer"
+	entry.company = order.company
+	entry.rental_order = order.name
+	entry.rental_movement = "Issue"
+	if posting_date:
+		entry.posting_date = posting_date
+		entry.set_posting_time = 1
+	for line in order.items:
+		for piece, per_unit in row_pieces(line).items():
+			qty = line.qty * per_unit - already.get((line.name, piece), 0)
+			if qty <= ledger.EPSILON:
+				continue
+			row = entry.append(
+				"items",
+				{
+					"item_code": piece,
+					"qty": qty,
+					"s_warehouse": settings.yard_warehouse,
+					"t_warehouse": settings.on_rent_warehouse,
+					"rental_order_item": line.name,
+				},
+			)
+			if frappe.get_cached_value("Item", piece, "has_serial_no"):
+				row.use_serial_batch_fields = 1
+				row.serial_no = "\n".join(
+					frappe.get_all(
+						"Serial No",
+						filters={
+							"item_code": piece,
+							"warehouse": settings.yard_warehouse,
+							"status": "Active",
+						},
+						order_by="name",
+						limit=int(qty),
+						pluck="name",
+					)
+				)
+	if not entry.items:
+		frappe.throw(_("Everything on {0} has already gone out.").format(order.name))
+	return entry

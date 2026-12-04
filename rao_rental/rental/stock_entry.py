@@ -1,0 +1,79 @@
+"""Hooks on ERPNext's Stock Entry for the ones that belong to a rental.
+
+ERPNext does the stock work: valuation, serial checks, negative stock, GL. These hooks only check
+that the movement fits the order, and recompute the order afterwards.
+"""
+
+import frappe
+from frappe import _
+from frappe.utils import getdate
+
+from rao_rental.rao_rental.doctype.rental_settings.rental_settings import get_settings
+from rao_rental.rental import ledger
+from rao_rental.rental.items import row_pieces
+
+
+def validate(doc, method=None):
+	if not doc.rental_order:
+		return
+	order = frappe.get_doc("Rental Order", doc.rental_order)
+	if order.docstatus != 1 or order.status in ("Closed", "Cancelled"):
+		frappe.throw(_("Rental Order {0} is not open.").format(order.name))
+	if doc.company != order.company:
+		frappe.throw(_("Stock Entry and Rental Order are in different companies."))
+
+	if doc.rental_movement == "Issue":
+		validate_issue(doc, order)
+	elif not doc.rental_return:
+		# Stock coming back must be counted against what went out; that is the Rental Return's job.
+		frappe.throw(_("Record stock coming back with a Rental Return, not a Stock Entry."))
+
+
+def validate_issue(doc, order):
+	settings = get_settings()
+	if doc.purpose != "Material Transfer":
+		frappe.throw(_("Rental stock goes out as a Material Transfer."))
+	if getdate(doc.posting_date) < getdate(order.start_date):
+		frappe.throw(_("The rental starts on {0}; stock cannot go out before that.").format(order.start_date))
+
+	lines = {line.name: line for line in order.items}
+	already = ledger.issued(ledger.movements(order.name, exclude_stock_entry=doc.name))
+	this_entry: dict = {}
+	for row in doc.items:
+		if row.s_warehouse != settings.yard_warehouse or row.t_warehouse != settings.on_rent_warehouse:
+			frappe.throw(
+				_("Row {0}: rental stock goes from {1} to {2}.").format(
+					row.idx, settings.yard_warehouse, settings.on_rent_warehouse
+				)
+			)
+		line = lines.get(row.rental_order_item)
+		pieces = row_pieces(line) if line else {}
+		if row.item_code not in pieces:
+			frappe.throw(_("Row {0}: {1} is not booked on {2}.").format(row.idx, row.item_code, order.name))
+		key = (line.name, row.item_code)
+		this_entry[key] = this_entry.get(key, 0) + row.transfer_qty
+		booked = line.qty * pieces[row.item_code]
+		if already.get(key, 0) + this_entry[key] > booked + ledger.EPSILON:
+			frappe.throw(
+				_("Row {0}: {1} {2} booked, {3} already out.").format(
+					row.idx, booked, row.item_code, already.get(key, 0)
+				)
+			)
+
+
+def before_cancel(doc, method=None):
+	if not doc.rental_order:
+		return
+	if doc.rental_movement == "Issue":
+		# Without this entry, would the customer have returned more than ever went out?
+		remaining = ledger.outstanding(ledger.movements(doc.rental_order, exclude_stock_entry=doc.name))
+		if any(qty < -ledger.EPSILON for qty in remaining.values()):
+			frappe.throw(_("Some of this stock has already come back. Cancel the Rental Return first."))
+	elif frappe.db.get_value("Rental Return", doc.rental_return, "docstatus") != 2:
+		frappe.throw(_("Cancel Rental Return {0} instead; it cancels this entry.").format(doc.rental_return))
+
+
+def on_change(doc, method=None):
+	"""After submit or cancel: recompute the order from the ledger."""
+	if doc.rental_order:
+		frappe.get_doc("Rental Order", doc.rental_order).refresh_state()

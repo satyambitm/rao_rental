@@ -154,3 +154,33 @@ def make_order(
 	if submit:
 		order.submit()
 	return order
+
+
+def issue(order, posting_date=None, serials=None):
+	"""Send everything booked on `order` out of the yard. `serials` overrides the pre-filled ones."""
+	from rao_rental.rao_rental.doctype.rental_order.rental_order import make_issue
+
+	entry = make_issue(order.name, posting_date or order.start_date)
+	if serials:
+		for row in entry.items:
+			if row.item_code in serials:
+				row.serial_no = "\n".join(serials[row.item_code])
+	entry.insert()
+	entry.submit()
+	return entry
+
+
+def stock_qty(item_code, warehouse):
+	return frappe.db.get_value("Bin", {"item_code": item_code, "warehouse": warehouse}, "actual_qty") or 0
+
+
+def gl_balance(account):
+	"""Debit minus credit on an account, from ERPNext's GL."""
+	return frappe.db.sql(
+		"select ifnull(sum(debit - credit), 0) from `tabGL Entry` where account = %s and is_cancelled = 0",
+		account,
+	)[0][0]
+
+
+def stock_account():
+	return frappe.get_cached_value("Company", get_settings().company, "default_inventory_account")

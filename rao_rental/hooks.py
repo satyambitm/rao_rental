@@ -288,3 +288,12 @@ after_migrate = "rao_rental.setup.after_migrate"
 before_tests = "rao_rental.setup.before_tests"
 
 required_apps = ["erpnext"]
+
+doc_events = {
+	"Stock Entry": {
+		"validate": "rao_rental.rental.stock_entry.validate",
+		"before_cancel": "rao_rental.rental.stock_entry.before_cancel",
+		"on_submit": "rao_rental.rental.stock_entry.on_change",
+		"on_cancel": "rao_rental.rental.stock_entry.on_change",
+	},
+}
