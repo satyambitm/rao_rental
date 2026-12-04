@@ -296,6 +296,9 @@ doc_events = {
 		"on_submit": "rao_rental.rental.stock_entry.on_change",
 		"on_cancel": "rao_rental.rental.stock_entry.on_change",
 	},
+	"Stock Ledger Entry": {
+		"validate": "rao_rental.rental.stock_entry.guard_stock_ledger_entry",
+	},
 	"Sales Invoice": {
 		"validate": "rao_rental.rental.billing.validate_invoice",
 		"on_submit": "rao_rental.rental.billing.on_invoice_change",

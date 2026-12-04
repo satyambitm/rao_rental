@@ -82,6 +82,29 @@ class TestIssue(RentalTestCase):
 		with self.assertRaisesRegex(frappe.ValidationError, "Only rental documents"):
 			entry.insert()
 
+	def test_stock_reconciliation_cannot_touch_on_rent(self):
+		reconciliation = frappe.get_doc(
+			{
+				"doctype": "Stock Reconciliation",
+				"company": self.settings.company,
+				"purpose": "Stock Reconciliation",
+				"posting_date": "2026-06-01",
+				"set_posting_time": 1,
+				"expense_account": "Stock Adjustment - RTH",
+				"items": [
+					{
+						"item_code": "PLANK",
+						"warehouse": self.settings.on_rent_warehouse,
+						"qty": 3,
+						"valuation_rate": 500,
+					}
+				],
+			}
+		)
+		reconciliation.insert()
+		with self.assertRaisesRegex(frappe.ValidationError, "Only rental documents"):
+			reconciliation.submit()
+
 	def test_order_cannot_be_cancelled_while_stock_is_out(self):
 		order = make_order(CONTRACTOR)
 		issue(order)

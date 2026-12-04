@@ -40,6 +40,19 @@ def guard_on_rent_warehouse(doc):
 		frappe.throw(_("Only rental documents move stock in or out of {0}.").format(on_rent))
 
 
+def guard_stock_ledger_entry(sle, method=None):
+	"""The backstop for every ERPNext document that moves stock (Stock Reconciliation, Delivery Note,
+	Purchase Receipt...): each writes a Stock Ledger Entry, and only a rental Stock Entry may write
+	one for On Rent. This reads the entry ERPNext is about to post; it never writes one."""
+	on_rent = frappe.db.get_single_value("Rental Settings", "on_rent_warehouse")
+	if not on_rent or sle.warehouse != on_rent:
+		return
+	if sle.voucher_type != "Stock Entry" or not frappe.db.get_value(
+		"Stock Entry", sle.voucher_no, "rental_order"
+	):
+		frappe.throw(_("Only rental documents move stock in or out of {0}.").format(on_rent))
+
+
 def validate_issue(doc, order):
 	settings = get_settings()
 	if doc.purpose != "Material Transfer":
