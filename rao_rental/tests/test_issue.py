@@ -63,6 +63,25 @@ class TestIssue(RentalTestCase):
 		with self.assertRaisesRegex(frappe.ValidationError, "cannot go out before"):
 			issue(order, posting_date="2026-06-04")
 
+	def test_plain_stock_entry_cannot_touch_on_rent(self):
+		entry = frappe.get_doc(
+			{
+				"doctype": "Stock Entry",
+				"stock_entry_type": "Material Transfer",
+				"company": self.settings.company,
+				"items": [
+					{
+						"item_code": "PLANK",
+						"qty": 1,
+						"s_warehouse": self.settings.yard_warehouse,
+						"t_warehouse": self.settings.on_rent_warehouse,
+					}
+				],
+			}
+		)
+		with self.assertRaisesRegex(frappe.ValidationError, "Only rental documents"):
+			entry.insert()
+
 	def test_order_cannot_be_cancelled_while_stock_is_out(self):
 		order = make_order(CONTRACTOR)
 		issue(order)

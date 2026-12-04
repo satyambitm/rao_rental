@@ -15,6 +15,7 @@ from rao_rental.rental.items import row_pieces
 
 def validate(doc, method=None):
 	if not doc.rental_order:
+		guard_on_rent_warehouse(doc)
 		return
 	ledger.lock_order(doc.rental_order)
 	order = frappe.get_doc("Rental Order", doc.rental_order)
@@ -28,6 +29,15 @@ def validate(doc, method=None):
 	elif not doc.rental_return:
 		# Stock coming back must be counted against what went out; that is the Rental Return's job.
 		frappe.throw(_("Record stock coming back with a Rental Return, not a Stock Entry."))
+
+
+def guard_on_rent_warehouse(doc):
+	"""Stock in On Rent is, by definition, with a customer on some order. A stock entry that moves
+	it without an order would make the yard and the books disagree, so refuse it.
+	(Read raw, not via get_settings: this runs on every Stock Entry, even before the app is set up.)"""
+	on_rent = frappe.db.get_single_value("Rental Settings", "on_rent_warehouse")
+	if on_rent and any(on_rent in (row.s_warehouse, row.t_warehouse) for row in doc.items):
+		frappe.throw(_("Only rental documents move stock in or out of {0}.").format(on_rent))
 
 
 def validate_issue(doc, order):
