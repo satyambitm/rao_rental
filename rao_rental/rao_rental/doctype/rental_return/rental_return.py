@@ -18,6 +18,7 @@ from rao_rental.rental import ledger
 
 class RentalReturn(Document):
 	def validate(self):
+		ledger.lock_order(self.rental_order)
 		order = frappe.get_doc("Rental Order", self.rental_order)
 		if order.docstatus != 1:
 			frappe.throw(_("Rental Order {0} is not submitted.").format(order.name))
@@ -25,12 +26,17 @@ class RentalReturn(Document):
 		lines = {line.name for line in order.items}
 
 		# What was with the customer on the return date. A backdated return cannot bring back
-		# stock that had not gone out yet.
-		moves = [
-			m for m in ledger.movements(order.name) if getdate(m.posting_date) <= getdate(self.posting_date)
-		]
-		out = ledger.outstanding(moves)
-		serials_out = ledger.outstanding_serials(moves)
+		# stock that had not gone out yet...
+		all_moves = ledger.movements(order.name)
+		moves = [m for m in all_moves if getdate(m.posting_date) <= getdate(self.posting_date)]
+		# ...nor what a later return already brought back.
+		out_now = ledger.outstanding(all_moves)
+		out = {key: min(qty, out_now.get(key, 0)) for key, qty in ledger.outstanding(moves).items()}
+		serials_now = ledger.outstanding_serials(all_moves)
+		serials_out = {
+			key: serials & serials_now.get(key, set())
+			for key, serials in ledger.outstanding_serials(moves).items()
+		}
 		counted: dict = defaultdict(float)
 
 		self.total_charges = 0

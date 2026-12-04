@@ -11,6 +11,15 @@ import frappe
 EPSILON = 1e-9
 
 
+def lock_order(order_name: str):
+	"""Make everything that changes one rental take turns: two staff issuing, returning, billing
+	or settling the same order. The second waits here until the first commits. Each of those
+	requests ends by updating this row (refresh_state), so with MariaDB 11.8's snapshot isolation a
+	request whose snapshot is older than that update fails here with a retryable error instead
+	of working from stale numbers."""
+	frappe.db.sql("select name from `tabRental Order` where name = %s for update", order_name)
+
+
 def movements(order_name: str, exclude_stock_entry: str | None = None) -> list:
 	"""Every submitted stock row of the order, oldest first.
 

@@ -104,6 +104,7 @@ def amounts_due(order, upto) -> list[dict]:
 def make_invoice(rental_order: str, upto: str | None = None) -> list[str]:
 	"""Draft Sales Invoice for what is owed up to `upto` (default: today), and a draft credit note
 	if something was over-billed. Returns their names. Staff check and submit them."""
+	ledger.lock_order(rental_order)  # two staff billing at once must not bill the same days twice
 	order = frappe.get_doc("Rental Order", rental_order)
 	order.check_permission("read")
 	upto = getdate(upto or today())

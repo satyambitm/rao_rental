@@ -42,6 +42,7 @@ def receive_deposit(
 	posting_date: str | None = None,
 ) -> str:
 	"""Dr Cash, Cr Customer Security Deposits. Defaults to what is still owed of the deposit."""
+	ledger.lock_order(rental_order)
 	order = frappe.get_doc("Rental Order", rental_order)
 	if order.docstatus != 1:
 		frappe.throw(_("Submit Rental Order {0} first.").format(order.name))
@@ -71,6 +72,7 @@ def settle_deposit(rental_order: str, posting_date: str | None = None) -> str:
 	If the bills are more than the deposit, the invoices keep the difference outstanding.
 	Cancelling this entry puts the deposit and the open invoices back as they were.
 	"""
+	ledger.lock_order(rental_order)
 	order = frappe.get_doc("Rental Order", rental_order)
 	settings = get_settings()
 	held = deposit_held(order.name)

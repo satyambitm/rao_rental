@@ -16,6 +16,7 @@ from rao_rental.rental.items import row_pieces
 def validate(doc, method=None):
 	if not doc.rental_order:
 		return
+	ledger.lock_order(doc.rental_order)
 	order = frappe.get_doc("Rental Order", doc.rental_order)
 	if order.docstatus != 1 or order.status in ("Closed", "Cancelled"):
 		frappe.throw(_("Rental Order {0} is not open.").format(order.name))

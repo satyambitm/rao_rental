@@ -72,6 +72,17 @@ class TestReturn(RentalTestCase):
 		with self.assertRaisesRegex(frappe.ValidationError, "only 5"):
 			return_items(order, "2026-06-08", {"PLANK": {"returned": 6}})
 
+	def test_backdated_return_cannot_count_pieces_a_later_return_counted(self):
+		order = make_order(CONTRACTOR, items=(("PLANK", 5),), start="2026-06-01", end="2026-06-30")
+		issue(order)
+		from rao_rental.rao_rental.doctype.rental_return.rental_return import make_return
+
+		stale = make_return(order.name, "2026-06-05")  # drafted while the planks were still out
+		return_items(order, "2026-06-10", all_back=True)
+		stale.items[0].qty_returned = 5
+		with self.assertRaisesRegex(frappe.ValidationError, "only 0"):
+			stale.insert()
+
 	def test_cannot_return_before_it_went_out(self):
 		order = make_order(CONTRACTOR, items=(("PLANK", 5),), start="2026-06-05")
 		issue(order)
