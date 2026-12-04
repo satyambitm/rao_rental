@@ -120,11 +120,17 @@ def make_issue(rental_order: str, posting_date: str | None = None):
 			qty = line.qty * per_unit - already.get((line.name, piece), 0)
 			if qty <= ledger.EPSILON:
 				continue
+			stock_uom = frappe.get_cached_value("Item", piece, "stock_uom")
 			row = entry.append(
 				"items",
 				{
 					"item_code": piece,
 					"qty": qty,
+					# the desk form checks these before the server would fill them in
+					"uom": stock_uom,
+					"stock_uom": stock_uom,
+					"conversion_factor": 1,
+					"transfer_qty": qty,
 					"s_warehouse": settings.yard_warehouse,
 					"t_warehouse": settings.on_rent_warehouse,
 					"rental_order_item": line.name,
