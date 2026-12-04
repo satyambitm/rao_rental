@@ -45,7 +45,8 @@ On a submitted **Rental Order**, the buttons follow the rental:
 2. **Issue Stock**: a Material Transfer from Yard to On Rent, with serials pre-filled from the yard.
 3. **Extend**: a Rental Extension, when the customer calls.
 4. **Receive Back**: a Rental Return. Count each piece as back good, back damaged, or lost; anything not
-   counted stays out as missing.
+   counted stays out as missing. Pieces written off earlier are listed too: count one as **found** to put
+   it back in the Yard and reverse the write-off (a negative charge refunds the loss charge).
 5. **Money → Bill**: a draft Sales Invoice up to a date (and a credit note if something was over-billed).
    Account customers also get drafts from a monthly job on the 1st.
 6. **Money → Settle Deposit**: pays the rental's open bills from the deposit and refunds the rest.
@@ -73,7 +74,11 @@ back to it.
 | `tests/test_billing.py` | Monthly bills add up, cancel and re-bill, credit notes, charges, the monthly job |
 | `tests/test_deposit.py` | Deposit as a liability, settlement, cancelling it, no-shows |
 | `tests/test_extension.py` | Extensions, and overdue rentals blocking the fleet |
+| `tests/test_found.py` | A lost piece found later: the write-off reversed, the charge refunded |
+| `tests/test_concurrency.py` | Two real database connections: a booking waits for the other, and a stale snapshot cannot double-book |
 | `tests/test_books_agree.py` | A whole rental, every cancel included: the yard and the books agree after each step |
+
+CI (`.github/workflows/ci.yml`) runs ruff and the whole suite on a fresh ERPNext v16 site on every push.
 
 Lint and format with ruff (config in `pyproject.toml`):
 

@@ -175,15 +175,22 @@ and reminders. The rule: build what makes the stock and the money right; leave w
   came. Its order cannot be cancelled (the deposit Journal Entries link to it), so settling a deposit
   with nothing issued now closes it and frees the stock.
 - **On Rent is guarded.** The reconciliation report would *detect* a plain Stock Entry into or out of
-  On Rent. Now such an entry is refused instead.
+  On Rent. Now such an entry is refused. A second check on Stock Ledger Entry (read only) refuses it
+  from any other ERPNext document too: Stock Reconciliation, Delivery Note, Purchase Receipt.
+- **Lost, then found.** This was in the scope cut. It came back because it was the one way the yard
+  and the books could still disagree. A Rental Return row can count a written-off piece as found: a
+  Material Receipt into the Yard at the value the Lost entry took off, against Rental Fleet Loss, so
+  both accounts return exactly to where they were. A negative charge on that row refunds the loss
+  charge through a credit note. A write-off cannot be cancelled once a later return has found its pieces.
+- **Partly returned rentals release stock.** A rental with stock out now holds what it booked, less
+  what came back or was written off. It used to hold the whole booking until it closed.
 
 ### Where the app can still put wrong numbers in the books
 
-- **Lost, then found.** A piece written off as lost that later turns up has no path back. It sits in the
-  yard while the books say it is gone, which is the one way the yard and books can still disagree here.
-  The fix is a Material Receipt at its old value plus a credit note for the loss charge; I cut it as rare.
-- **Other ERPNext documents.** Stock Reconciliation, or a Delivery Note from On Rent, can still change
-  that warehouse. The reconciliation report shows the difference, but only Stock Entry is blocked.
+- **A found piece nobody records.** If a lost piece turns up and staff put it on the shelf without a
+  Rental Return, the yard has it and the books do not. The app can only make recording it easy.
+- **Yard and Repair are not guarded.** Only On Rent is. A Stock Reconciliation in the Yard can still
+  "fix" a count without saying which rental it belongs to.
 - **Damage and loss charges are typed by staff.** Nothing checks them against the piece's value.
 - **Tax.** Rent invoices take whatever tax template the company defaults to; the app sets no GST rules.
 - **Depreciation.** The fleet stays on the books at purchase value. Damaged stock in Repair is at full
@@ -209,6 +216,11 @@ and reminders. The rule: build what makes the stock and the money right; leave w
 - Frappe enforces the type hints of `@frappe.whitelist()` functions even on calls from Python. The monthly
   job passed a `date` to a parameter hinted `str` and failed, quietly, inside its try/except. Only the
   error log showed why.
+- Frappe's test helper `secondary_connection()` opens the new connection before remembering the current
+  one, so on first use it hands back the *new* one as "primary". My first two-connection test ran both
+  "users" on one session and passed for the wrong reason. Removing `for update` from the booking query
+  did not make it fail, which is how I found out. Every step in that test now names its connection,
+  and with `for update` removed it fails as it should.
 - The browser form checks UOM fields that the server would have filled in, so a Stock Entry built by
   `make_issue` saved fine in tests and failed in the desk. Clicking through the flow found it; the tests could not.
 
