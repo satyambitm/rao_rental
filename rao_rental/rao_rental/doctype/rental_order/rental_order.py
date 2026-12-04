@@ -45,8 +45,11 @@ class RentalOrder(Document):
 				)
 			)
 
-	def on_submit(self):
+	def before_submit(self):
+		# Before Frappe writes docstatus = 1, so a refused booking never exists as submitted.
 		check_availability(self)
+
+	def on_submit(self):
 		self.refresh_state()
 
 	def on_cancel(self):
@@ -58,6 +61,7 @@ class RentalOrder(Document):
 		"""Recompute everything derived on the order from the submitted documents that link to it."""
 		if self.docstatus != 1:
 			return
+		from rao_rental.rao_rental.doctype.rental_extension.rental_extension import due_date
 		from rao_rental.rental import billing
 		from rao_rental.rental.deposit import deposit_held
 
@@ -80,6 +84,7 @@ class RentalOrder(Document):
 		self.db_set(
 			{
 				"status": status,
+				"current_end_date": due_date(self),
 				"deposit_held": held,
 				"billed_amount": sum(rent.values()) + sum(charges.values()),
 				"billed_upto": frappe.db.sql(

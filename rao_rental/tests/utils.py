@@ -218,3 +218,12 @@ def bill(order, upto, submit=True):
 		for invoice in invoices:
 			invoice.submit()
 	return invoices
+
+
+def extend(order, new_end_date):
+	doc = frappe.get_doc(
+		{"doctype": "Rental Extension", "rental_order": order.name, "new_end_date": new_end_date}
+	)
+	doc.insert()
+	doc.submit()
+	return doc

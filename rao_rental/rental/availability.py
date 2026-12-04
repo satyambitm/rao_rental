@@ -5,7 +5,7 @@ The actual serial number is chosen when the stock goes out, like a hotel books a
 """
 
 from collections import defaultdict
-from datetime import timedelta
+from datetime import date, timedelta
 
 import frappe
 from frappe import _
@@ -15,6 +15,7 @@ from rao_rental.rao_rental.doctype.rental_settings.rental_settings import get_se
 from rao_rental.rental.items import row_pieces
 
 EPSILON = 1e-9
+NOT_BACK_YET = date(9999, 12, 31)
 
 
 def booking_window(start_date, due_date):
@@ -87,9 +88,10 @@ def _other_bookings(exclude_order):
 	bookings = []
 	for row in rows:
 		due = getdate(row.current_end_date)
-		if row.status in ("Out", "Partly Returned"):
-			# Overdue: it is not back, so it is not available today, whatever the due date said.
-			due = max(due, getdate(add_days(today(), 1)))
+		if row.status in ("Out", "Partly Returned") and due <= getdate(today()):
+			# Overdue: it is not back and nobody knows when it will be, so it cannot be promised
+			# to anyone, on any date, until it is returned or extended.
+			due = NOT_BACK_YET
 		start, end = booking_window(row.start_date, due)
 		bookings.append((start, end, row.qty, row_pieces(row)))
 	return bookings
