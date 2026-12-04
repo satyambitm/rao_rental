@@ -12,6 +12,7 @@ from frappe import _
 from frappe.utils import add_days, getdate, today
 
 from rao_rental.rao_rental.doctype.rental_settings.rental_settings import get_settings
+from rao_rental.rental import ledger
 from rao_rental.rental.items import row_pieces
 
 EPSILON = 1e-9
@@ -47,7 +48,7 @@ def check_availability(order, window_start=None, window_end=None):
 	bookings = _other_bookings(order.name)
 
 	for piece in pieces:
-		usage = [(s, e, qty * per[piece]) for s, e, qty, per in bookings if piece in per]
+		usage = [(s, e, held[piece]) for s, e, held in bookings if held.get(piece)]
 		peak = _peak(usage, start, end)
 		fleet = fleet_qty(piece)
 		if peak + needed[piece] > fleet + EPSILON:
@@ -67,7 +68,10 @@ def check_availability(order, window_start=None, window_end=None):
 
 
 def _other_bookings(exclude_order):
-	"""Every live booking except this order, as (start, end, qty, pieces).
+	"""Every live booking except this order, as (start, end, {piece: qty held}).
+
+	An order holds what it booked, less what has already come back or been written off: once two
+	of three scaffold sets are back, those two can be promised to someone else.
 
 	`for update` matters: MariaDB runs at REPEATABLE READ, so a plain select would read the snapshot
 	taken when this request started and miss a booking committed while we waited for the lock.
@@ -76,7 +80,8 @@ def _other_bookings(exclude_order):
 	"""
 	rows = frappe.db.sql(
 		"""
-		select ro.start_date, ro.current_end_date, ro.status, roi.qty, roi.pieces, roi.item_code
+		select ro.name as rental_order, ro.start_date, ro.current_end_date, ro.status,
+			roi.name as line, roi.qty, roi.pieces, roi.item_code
 		from `tabRental Order` ro
 		join `tabRental Order Item` roi on roi.parent = ro.name and roi.parenttype = 'Rental Order'
 		where ro.docstatus = 1 and ro.status not in ('Returned', 'Closed') and ro.name != %s
@@ -85,15 +90,25 @@ def _other_bookings(exclude_order):
 		exclude_order,
 		as_dict=True,
 	)
+	came_back = {}  # (line, piece) -> qty back or written off, per order that has stock out
+	for name in {row.rental_order for row in rows if row.status in ("Out", "Partly Returned")}:
+		moves = ledger.movements(name)
+		issued, out = ledger.issued(moves), ledger.outstanding(moves)
+		came_back.update({key: qty - out.get(key, 0) for key, qty in issued.items()})
+
 	bookings = []
 	for row in rows:
+		held = {
+			piece: row.qty * per_unit - came_back.get((row.line, piece), 0)
+			for piece, per_unit in row_pieces(row).items()
+		}
 		due = getdate(row.current_end_date)
 		if row.status in ("Out", "Partly Returned") and due <= getdate(today()):
 			# Overdue: it is not back and nobody knows when it will be, so it cannot be promised
 			# to anyone, on any date, until it is returned or extended.
 			due = NOT_BACK_YET
 		start, end = booking_window(row.start_date, due)
-		bookings.append((start, end, row.qty, row_pieces(row)))
+		bookings.append((start, end, held))
 	return bookings
 
 

@@ -46,6 +46,21 @@ class TestBooking(RentalTestCase):
 		make_order(items=(("GEN-5KVA", 2),)).cancel()
 		make_order(CONTRACTOR, items=(("GEN-5KVA", 2),))
 
+	def test_pieces_back_from_a_running_rental_can_be_booked_again(self):
+		from rao_rental.tests.utils import issue, return_items
+
+		order = make_order(CONTRACTOR, items=((SET, 4),), start="2026-06-01", end="2026-12-31")
+		issue(order)
+		with self.assertRaisesRegex(frappe.ValidationError, "Not enough"):
+			make_order(WALK_IN, items=((SET, 1),), start="2026-12-10", end="2026-12-12")
+		# one set's worth comes back early; the rest stays out to December
+		return_items(
+			order,
+			"2026-06-15",
+			{"FRAME": {"returned": 10}, "BRACE": {"returned": 12}, "PLANK": {"returned": 18}},
+		)
+		make_order(WALK_IN, items=((SET, 1),), start="2026-12-10", end="2026-12-12")
+
 	def test_sets_book_their_pieces(self):
 		# 4 sets worth of planks: 3 + 1 fit, 3 + 2 do not
 		make_order(CONTRACTOR, items=((SET, 3),), start="2026-06-01", end="2026-09-30")
