@@ -142,6 +142,14 @@ def setup_defaults(company: str):
 	settings.weekly_price_list = _price_list("Rental Weekly", currency)
 	settings.save()
 
+	# Generators and tools are tracked by serial number. ERPNext v16 ships with serial numbers
+	# switched off, and we use the plain Serial No field on stock rows (ERPNext makes the
+	# Serial and Batch Bundle from it on submit).
+	stock_settings = frappe.get_single("Stock Settings")
+	stock_settings.enable_serial_and_batch_no_for_item = 1
+	stock_settings.use_serial_batch_fields = 1
+	stock_settings.save()
+
 
 def _warehouse(name, company):
 	abbr = frappe.get_cached_value("Company", company, "abbr")

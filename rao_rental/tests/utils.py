@@ -1,0 +1,156 @@
+"""Shared fixtures: a small fleet in the yard, a walk-in and a contractor, and helpers.
+
+The fleet is committed once (like ERPNext's own test records); each test then rolls back
+to it, so tests never see each other's rentals.
+"""
+
+import frappe
+from frappe.tests import IntegrationTestCase
+
+from rao_rental.rao_rental.doctype.rental_settings.rental_settings import get_settings
+
+STOCK_DATE = "2026-05-01"
+WALK_IN = "Walk-in Ravi"
+CONTRACTOR = "Deshmukh Builders"
+
+# code: (serial numbers or qty, daily, weekly)
+FLEET = {
+	"GEN-5KVA": (["GEN-5KVA-001", "GEN-5KVA-002"], 1000, 5000),
+	"DRILL": (["DRILL-001", "DRILL-002", "DRILL-003"], 100, 500),
+	"FRAME": (40, 10, 50),
+	"BRACE": (48, 5, 25),
+	"PLANK": (72, 5, 25),
+}
+SET = "SCAFFOLD-SET"  # 10 frames + 12 braces + 18 planks, 4 sets in the yard
+SET_RATES = (300, 1500)
+VALUATION = {"GEN-5KVA": 40000, "DRILL": 3000, "FRAME": 800, "BRACE": 300, "PLANK": 500}
+
+
+class RentalTestCase(IntegrationTestCase):
+	@classmethod
+	def setUpClass(cls):
+		super().setUpClass()
+		make_fleet()
+		frappe.db.commit()  # nosemgrep: fixtures shared by every test, rolled back to in tearDown
+		cls.settings = get_settings()
+
+	def tearDown(self):
+		frappe.db.rollback()
+		frappe.local.future_sle = {}  # ERPNext caches future stock entries per request
+		frappe.clear_document_cache("Rental Settings", "Rental Settings")
+
+
+def make_fleet():
+	settings = get_settings()
+	for name, account in ((WALK_IN, 0), (CONTRACTOR, 1)):
+		if not frappe.db.exists("Customer", name):
+			frappe.get_doc(
+				{"doctype": "Customer", "customer_name": name, "rental_account_customer": account}
+			).insert()
+
+	for code, (stock, daily, weekly) in FLEET.items():
+		if frappe.db.exists("Item", code):
+			set_prices(code, daily, weekly)
+			continue
+		serials = stock if isinstance(stock, list) else None
+		frappe.get_doc(
+			{
+				"doctype": "Item",
+				"item_code": code,
+				"item_group": "All Item Groups",
+				"stock_uom": "Nos",
+				"is_stock_item": 1,
+				"has_serial_no": 1 if serials else 0,
+				"valuation_rate": VALUATION[code],
+			}
+		).insert()
+		set_prices(code, daily, weekly)
+		receive(code, serials or stock, settings.yard_warehouse)
+
+	if not frappe.db.exists("Item", SET):
+		frappe.get_doc(
+			{
+				"doctype": "Item",
+				"item_code": SET,
+				"item_group": "All Item Groups",
+				"stock_uom": "Nos",
+				"is_stock_item": 0,
+			}
+		).insert()
+		frappe.get_doc(
+			{
+				"doctype": "Product Bundle",
+				"new_item_code": SET,
+				"items": [
+					{"item_code": "FRAME", "qty": 10},
+					{"item_code": "BRACE", "qty": 12},
+					{"item_code": "PLANK", "qty": 18},
+				],
+			}
+		).insert()
+		set_prices(SET, *SET_RATES)
+
+
+def set_prices(item_code, daily, weekly):
+	settings = get_settings()
+	for price_list, rate in ((settings.daily_price_list, daily), (settings.weekly_price_list, weekly)):
+		if frappe.db.exists("Item Price", {"price_list": price_list, "item_code": item_code}):
+			continue
+		frappe.get_doc(
+			{
+				"doctype": "Item Price",
+				"price_list": price_list,
+				"item_code": item_code,
+				"price_list_rate": rate,
+				"valid_from": "2026-01-01",  # the default is today, after the test dates
+			}
+		).insert()
+
+
+def receive(item_code, stock, warehouse):
+	serials = stock if isinstance(stock, list) else None
+	entry = frappe.get_doc(
+		{
+			"doctype": "Stock Entry",
+			"stock_entry_type": "Material Receipt",
+			"company": get_settings().company,
+			"posting_date": STOCK_DATE,
+			"set_posting_time": 1,
+			"items": [
+				{
+					"item_code": item_code,
+					"qty": len(serials) if serials else stock,
+					"t_warehouse": warehouse,
+					"basic_rate": VALUATION[item_code],
+					"serial_no": "\n".join(serials) if serials else None,
+					"use_serial_batch_fields": 1 if serials else 0,
+				}
+			],
+		}
+	)
+	entry.insert()
+	entry.submit()
+
+
+def make_order(
+	customer=WALK_IN,
+	items=(("GEN-5KVA", 1),),
+	start="2026-06-05",
+	end="2026-06-08",
+	deposit=None,
+	submit=True,
+):
+	order = frappe.get_doc(
+		{
+			"doctype": "Rental Order",
+			"customer": customer,
+			"start_date": start,
+			"end_date": end,
+			"deposit_amount": (2000 if customer == WALK_IN else 0) if deposit is None else deposit,
+			"items": [{"item_code": code, "qty": qty} for code, qty in items],
+		}
+	)
+	order.insert()
+	if submit:
+		order.submit()
+	return order

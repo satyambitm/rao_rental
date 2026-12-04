@@ -9,6 +9,7 @@
   "item_name",
   "qty",
   "is_set",
+  "pieces",
   "daily_rate",
   "weekly_rate"
  ],
@@ -42,6 +43,13 @@
    "fieldname": "is_set",
    "fieldtype": "Check",
    "label": "Is a Set (Product Bundle)",
+   "read_only": 1
+  },
+  {
+   "description": "Stock items in one unit, frozen at submit. A set lists its pieces.",
+   "fieldname": "pieces",
+   "fieldtype": "JSON",
+   "label": "Pieces per Unit",
    "read_only": 1
   },
   {
