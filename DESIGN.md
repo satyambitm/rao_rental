@@ -1,6 +1,6 @@
 # Rao Tool Hire on ERPNext: design
 
-> Drafted with Claude Code (the session is in [LLM_SESSION.md](LLM_SESSION.md)); reviewed by the author.
+> Drafted with Claude Code (the session is in [LLM_SESSION.md](LLM_SESSION.md)).
 
 ## Part 1: the design
 
