@@ -1,5 +1,7 @@
 # Rao Tool Hire on ERPNext: design
 
+> Drafted with Claude Code (see the session included with this submission); reviewed by the author.
+
 ## Part 1: the design
 
 ### The idea the model hangs on
