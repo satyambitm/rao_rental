@@ -1,6 +1,6 @@
 # Rao Rental
 
-> Drafted with Claude Code (the session is in [LLM_SESSION.md](LLM_SESSION.md)).
+> Drafted with Claude Code (the session is in [LLM_SESSION.md](LLM_SESSION.md); a readable summary is in [SESSION_SUMMARY.md](SESSION_SUMMARY.md)).
 
 Rental of power tools, generators and scaffolding for Rao Tool Hire, on ERPNext v16.
 The design, and why it is shaped this way, is in [DESIGN.md](DESIGN.md).
